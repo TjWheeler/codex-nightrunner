@@ -1,0 +1,10 @@
+{
+  "name": "nightrunner",
+  "version": "0.1.0",
+  "description": "Carry long tasks across fresh Codex threads with automatic handovers.",
+  "author": {
+    "name": "Tim Wheeler"
+  },
+  "license": "MIT",
+  "skills": "./skills/"
+}
