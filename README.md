@@ -11,20 +11,29 @@ The conversation that launches it stays separate from the worker threads.
 
 ## Install
 
-Use Node.js 22 or newer and a signed-in Codex CLI on PATH. The Windows smoke
-test used Codex CLI 0.180.0. There are no npm dependencies.
-
-From the root of a local clone, run the following commands.
+With Node.js 22+ and a signed-in Codex CLI on your PATH, run these commands
+once from any directory. Codex fetches Nightrunner from GitHub for you.
 
 ```sh
-codex plugin marketplace add .
+codex plugin marketplace add TjWheeler/codex-nightrunner
 codex plugin add nightrunner@nightrunner
 ```
 
-For a GitHub installation, replace the first command with
-`codex plugin marketplace add TjWheeler/codex-nightrunner`.
-Open a fresh Codex session in the project you want to work on. To uninstall,
-run `codex plugin remove nightrunner@nightrunner` after stopping any workers.
+Open a fresh Codex session in the project you want to work on.
+
+<details>
+<summary>Already installed from a different source?</summary>
+
+Run `codex plugin marketplace list` to check where `nightrunner` points.
+If it points to an old local copy, stop any active runs, remove the old
+registration, then repeat the two install commands above.
+
+```sh
+codex plugin remove nightrunner@nightrunner
+codex plugin marketplace remove nightrunner
+```
+
+</details>
 
 ## Start a run
 
@@ -44,15 +53,16 @@ concurrent runs separate worktrees if their edits could collide.
 
 ### Terminal
 
-You can also run the bundled script directly from the target directory.
-Replace the path with the absolute path to your clone. The `--` separates
-run settings from the task. Quote the task for your shell.
+To run the script directly, use the installed plugin root printed by
+`codex plugin add` in place of `/path/to/plugin` below. Run it from the
+target directory. The `--` separates run settings from the task. Quote the
+task for your shell.
 
 ```sh
-node /path/to/codex-nightrunner/plugin/nightrunner.js start docs budget=150k sessions=5 -- "Work through plans/docs.md"
-node /path/to/codex-nightrunner/plugin/nightrunner.js status
-node /path/to/codex-nightrunner/plugin/nightrunner.js stop docs
-node /path/to/codex-nightrunner/plugin/nightrunner.js resume docs
+node /path/to/plugin/nightrunner.js start docs budget=150k sessions=5 -- "Work through plans/docs.md"
+node /path/to/plugin/nightrunner.js status
+node /path/to/plugin/nightrunner.js stop docs
+node /path/to/plugin/nightrunner.js resume docs
 ```
 
 The terminal runs in the foreground by default. Press Ctrl+C to pause.
@@ -94,7 +104,7 @@ The first matching value wins, in order of run, project
 (`.codex/nightrunner.json`), user (`$CODEX_HOME/nightrunner.json`, normally
 `~/.codex/nightrunner.json`) and built-in default. Project and user settings
 are captured at start. For example, using the script path from above, run
-`node /path/to/codex-nightrunner/plugin/nightrunner.js configure project sessions=10`.
+`node /path/to/plugin/nightrunner.js configure project sessions=10`.
 Replace `project` with `user` or a run ID to change scope. Use
 `sessions=default` to remove an override. Run changes are picked up at the
 next progress update or turn boundary. Stop a sleeping run to cancel its wait.
@@ -133,6 +143,11 @@ links present in a checkout. They do not protect against a local process
 actively swapping directories during an operation.
 
 ## Development
+
+To test a local checkout alongside the GitHub installation, set
+`CODEX_HOME` to a separate directory outside the checkout in your test shell.
+From the repository root, run `codex plugin marketplace add .` followed by
+`codex plugin add nightrunner@nightrunner`. Both copies share a marketplace name.
 
 ```sh
 npm run check
