@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile } from 'node:child_process'
+import { spawn, execFile } from 'node:child_process'
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
@@ -17,7 +17,26 @@ function fixture(t) {
   mkdirSync(cwd)
   mkdirSync(home)
   const env = { ...process.env, CODEX_HOME: home }
-  return { cwd, home, env, async cli(...args) {
+  async function mcp(name, args) {
+    const child = spawn(process.execPath, [resolve('plugin/mcp.js')], { env, timeout: 20000 })
+    let output = ''
+    child.stdout.on('data', chunk => { output += chunk })
+    const requests = [
+      { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
+      { method: 'notifications/initialized' },
+      { id: 2, method: 'tools/list' },
+      { id: 3, method: 'tools/call', params: { name, arguments: { cwd, ...args } } }
+    ]
+    child.stdin.end(requests.map(r => JSON.stringify({ jsonrpc: '2.0', ...r })).join('\n') + '\n')
+    const code = await new Promise(resolve => child.once('close', resolve))
+    assert.equal(code, 0)
+    const [init, list, call] = output.trim().split('\n').map(line => JSON.parse(line).result)
+    assert.equal(init.protocolVersion, '2025-06-18')
+    assert.deepEqual(list.tools.map(t => t.name).sort(), ['configure', 'handover', 'resume', 'start', 'status', 'stop'])
+    if (call.isError) throw new Error(call.content[0].text)
+    return call.content[0].text
+  }
+  return { cwd, home, env, mcp, async cli(...args) {
     const { stdout } = await promisify(execFile)(process.execPath, [resolve('plugin/nightrunner.js'), ...args],
       { cwd, env, timeout: 30000 })
     return stdout
@@ -40,10 +59,22 @@ test('settings, validation and missing executable recovery', async t => {
   await assert.rejects(cli('resume'), /No matching run/)
 })
 
+test('MCP rejects ambiguous handovers and protects workers against nested runs', async t => {
+  const { mcp, env } = fixture(t)
+  await assert.rejects(mcp('handover', { task: 'x' }), /task and note/)
+  await assert.rejects(mcp('handover', { run: 'abc', task: 'x', note: 'y' }), /run alone/)
+  await assert.rejects(mcp('handover', { task: 'x', note: 'y'.repeat(8001) }), /8000/)
+  await assert.rejects(mcp('handover', { task: 'x', note: 'y', sessions: '1' }), /two sessions/)
+  assert.equal(await mcp('configure', { target: 'project', budget: '50k' }), '{"budget":50000}')
+  env.NIGHTRUNNER_WORKER = 'worker'
+  await assert.rejects(mcp('start', { task: 'x' }), /Workers/)
+  assert.match(await mcp('status'), /No runs/)
+})
+
 test('installed Codex hands off to a fresh thread via local Responses fixture', {
   skip: !process.env.TEST_CODEX
 }, async t => {
-  const { home, cli } = fixture(t)
+  const { home, cli, mcp } = fixture(t)
   const requests = []
   const server = createServer(async (req, res) => {
     if (!req.url.includes('responses')) return res.writeHead(404).end()
@@ -81,6 +112,16 @@ wire_api="responses"
   assert.ok(requests[1].body.includes('Build documentation'))
   assert.ok(requests[0].headers['thread-id'])
   assert.notEqual(requests[0].headers['thread-id'], requests[1].headers['thread-id'])
+
+  const delivery = await mcp('handover', { name: 'transfer', task: 'Review the draft', note: 'Decision 6 pending' })
+  assert.match(delivery, /transfer .*session 2.*turn accepted for session 2/)
+  for (let i = 0; i < 50 && !/transfer complete/.test(await cli('status', 'transfer')); i++) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  assert.match(await mcp('status', { run: 'transfer' }), /transfer complete.*verified/)
+  assert.equal(requests.length, 3)
+  assert.ok(requests[2].body.includes('Decision 6 pending'))
+  assert.ok(requests[2].body.includes('Review the draft'))
 })
 
 test('project directory links cannot redirect settings or start a run', async t => {

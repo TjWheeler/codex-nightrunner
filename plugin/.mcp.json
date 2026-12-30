@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "nightrunner": {
+      "command": "node",
+      "cwd": ".",
+      "args": ["mcp.js"],
+      "env_vars": ["CODEX_HOME", "NIGHTRUNNER_CODEX", "NIGHTRUNNER_WORKER"]
+    }
+  }
+}

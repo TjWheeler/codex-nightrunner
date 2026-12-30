@@ -3,7 +3,7 @@ import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
-const SKIP = new Set(['node_modules', '.git', '.nightrunner'])
+const SKIP = new Set(['dist', 'node_modules', '.git', '.nightrunner'])
 const files = []
 const walk = dir => {
   for (const name of readdirSync(dir)) {

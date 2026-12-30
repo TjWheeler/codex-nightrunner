@@ -1,6 +1,7 @@
 {
   "name": "nightrunner",
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "mcpServers": "./.mcp.json",
   "description": "Carry long tasks across fresh Codex threads with automatic handovers.",
   "author": {
     "name": "Tim Wheeler"

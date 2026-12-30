@@ -38,10 +38,13 @@ const outputSchema = {
 const input = text => [{ type: 'text', text }]
 
 // One stdio app server per attempt. Only the main thread may hand over.
-export async function runTurn(run, signal, progress, executable = command()) {
+export async function runTurn(run, signal, progress, executable = command(), requested) {
   signal.throwIfAborted()
   const [bin, ...args] = executable
-  const child = spawn(bin, [...args, 'app-server'], { windowsHide: true })
+  const child = spawn(bin, [...args, 'app-server'], {
+    windowsHide: true, env: { ...process.env, NIGHTRUNNER_WORKER: run.id || 'worker' }
+  })
+  let timer
   let diagnostics = ''
   child.stderr.on('data', chunk => { diagnostics = (diagnostics + chunk).slice(-1500) })
   const pending = new Map()
@@ -108,7 +111,7 @@ export async function runTurn(run, signal, progress, executable = command()) {
   })
   const timeout = setTimeout(() => fail(new Error('Codex startup timed out. ' + diagnostics)), 90000)
   try {
-    await request('initialize', { clientInfo: { name: 'nightrunner', version: '0.1.0' } })
+    await request('initialize', { clientInfo: { name: 'nightrunner', version: '0.2.0' } })
     send({ method: 'initialized' })
     const options = { cwd: process.cwd(), approvalPolicy: 'never', sandbox: 'workspace-write' }
     const resume = Boolean(run.threadId)
@@ -127,11 +130,24 @@ export async function runTurn(run, signal, progress, executable = command()) {
     ].filter(Boolean).join('\n\n')
     const started = await request('turn/start', { threadId: thread.id, input: input(prompt), outputSchema })
     turnId = started.turn.id
+    run.acceptedSession = run.session
+    if (run.note) progress()
+    if (requested) timer = setInterval(() => {
+      try {
+        if (!requested()) return
+        clearInterval(timer)
+        request('turn/steer', {
+          threadId: run.threadId, expectedTurnId: turnId,
+          input: input('[Nightrunner] Manual handover requested. Park work safely now and return continue with progress, constraints and next steps. Leave pending decisions for the next session.')
+        }).catch(error => { run.warning = 'Handover request failed: ' + error.message })
+      } catch (error) { fail(error) }
+    }, 300)
     clearTimeout(timeout)
     const turn = await done.promise
     if (failure) throw failure
     return { turn, answer, rateLimits }
   } finally {
+    clearInterval(timer)
     clearTimeout(timeout)
     signal.removeEventListener('abort', abort)
     child.stdin.end()

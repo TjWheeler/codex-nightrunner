@@ -20,3 +20,15 @@ jobs:
         run: npm run check
       - name: Unit tests
         run: npm test
+      - name: Build and smoke-test portable marketplace
+        shell: bash
+        run: |
+          node scripts/portable.js
+          cd dist/nightrunner-*/plugin
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ./node mcp.js | grep '"handover"'
+          cd ..
+          tar -czf ../../nightrunner.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightrunner-${{ runner.os }}-${{ runner.arch }}
+          path: nightrunner.tar.gz

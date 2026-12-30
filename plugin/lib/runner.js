@@ -11,7 +11,7 @@ export function handover(answer) {
   return { outcome, note: note.trim() }
 }
 
-export async function drive(run, save, signal, attempt = runTurn) {
+export async function drive(run, save, signal, attempt = runTurn, requested) {
   while (true) {
     signal.throwIfAborted()
     if (run.waitUntil && run.usageWait && Date.parse(run.waitUntil) > Date.now()) {
@@ -22,7 +22,7 @@ export async function drive(run, save, signal, attempt = runTurn) {
     run.waitUntil = null
     run.state = 'running'
     save()
-    const { turn, answer, rateLimits } = await attempt(run, signal, save)
+    const { turn, answer, rateLimits } = await attempt(run, signal, save, undefined, requested)
     signal.throwIfAborted()
     save()
     if (rateLimits.some(w => w.percentUsed > 100 || (turn.status === 'completed' && w.percentUsed >= 100))) {

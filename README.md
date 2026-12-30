@@ -5,11 +5,27 @@ Each session works in the same directory. At a milestone, Codex writes a short
 handover. Nightrunner starts a fresh thread with the original task and that note.
 
 This is a port of [claude-nightrunner](https://github.com/TjWheeler/claude-nightrunner).
-The plugin provides a skill for managing runs. A local Node process drives
+The plugin exposes six MCP tools and includes a skill for choosing them. A local process drives
 [Codex App Server](https://developers.openai.com/codex/app-server) over stdio.
 The conversation that launches it stays separate from the worker threads.
 
 ## Install
+
+### Portable package
+
+A portable build includes Node for its target OS and CPU. Use the Linux build
+inside WSL. Install the signed-in Codex CLI separately. Extract the matching
+archive, keep the folder in place and run these commands from that folder.
+
+```sh
+codex plugin marketplace add .
+codex plugin add nightrunner@nightrunner
+```
+
+Open a fresh Codex session. The plugin uses its bundled executable. No system
+Node installation is required for the plugin.
+
+### Source installation
 
 With Node.js 22+ and a signed-in Codex CLI on your PATH, run these commands
 once from any directory. Codex fetches Nightrunner from GitHub for you.
@@ -34,6 +50,36 @@ codex plugin marketplace remove nightrunner
 ```
 
 </details>
+
+## Tools
+
+Codex calls these tools directly. Each takes the absolute project path as
+`cwd`. The optional terminal interface below is for manual use.
+
+| Tool | Purpose |
+| --- | --- |
+| start | Launch a background worker with a task and optional settings. |
+| handover | Pass the current task and note to a fresh worker, or request a running worker to hand over. |
+| status | Read progress, thread IDs, accepted turns, questions and errors. |
+| stop | Request a stop by run ID or name. |
+| resume | Restart a paused or interrupted worker. |
+| configure | Inspect or change user, project or run settings. |
+
+## Manual handover
+
+> Use Nightrunner to hand over this conversation. Include the decisions,
+> open questions and files we reviewed. Continue the design review only.
+
+Call `handover` once with `task` and `note`. The current chat counts as
+session 1. Session 2 is the first worker and receives those two fields.
+The caller stays open. The full transcript and interactive UI do not move.
+A session limit of at least two is required.
+
+For an **existing running worker**, supply `run` instead. The tool asks that
+worker to finish safely with a continuation note. It can still finish or
+block. Requests expire when the session changes. The tool waits up to ten
+seconds for delivery. Check `status` if pending. An accepted turn means
+Codex accepted the prompt. Only the worker's response can confirm review.
 
 ## Start a run
 
@@ -152,7 +198,13 @@ From the repository root, run `codex plugin marketplace add .` followed by
 ```sh
 npm run check
 npm test
+npm run portable
 ```
+
+Build with an official Node distribution including its LICENSE. The portable
+marketplace is written to `dist/nightrunner-<platform>-<arch>`. CI packages
+Windows, Linux and macOS separately. To test discovery with an isolated
+Codex home, run `node scripts/probe.js <native-codex-path> <marketplace-path>`.
 
 Set `TEST_CODEX=1` for the optional integration test. It runs the installed
 CLI with an isolated Codex home and a local mock Responses server, then

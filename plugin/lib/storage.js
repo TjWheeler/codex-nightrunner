@@ -7,7 +7,6 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 // The checkout and the user-selected Codex home are the two trust roots.
 // Never create descendants recursively through an unchecked directory.
-const cwd = realpathSync.native(process.cwd())
 const stat = path => lstatSync(path, { throwIfNoEntry: false })
 
 function inside(root, path) {
@@ -15,7 +14,8 @@ function inside(root, path) {
   return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep)
 }
 
-export function storage(home) {
+export function storage(home, projectRoot = process.cwd()) {
+  const cwd = realpathSync.native(projectRoot)
   if (!isAbsolute(home) || inside(cwd, resolve(home))) {
     throw new Error('CODEX_HOME must be an absolute directory outside the project')
   }
@@ -53,22 +53,27 @@ export function storage(home) {
     return info
   }
 
-  function read(path) {
+  function read(path, retries = 3) {
     const info = inspect(path)
     if (!info) return {}
-    const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+    let fd
     try {
+      fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
       const opened = fstatSync(fd)
       if (!opened.isFile() || opened.nlink !== 1 || opened.dev !== info.dev || opened.ino !== info.ino) {
+        // A worker may atomically publish a new snapshot during a status read.
+        // Recheck the entire path and descriptor before reading any bytes.
+        if (retries && opened.isFile() && opened.nlink <= 1) return read(path, retries - 1)
         throw new Error('File changed during open')
       }
       const value = JSON.parse(readFileSync(fd, 'utf8').replace(/^\uFEFF/, ''))
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object')
       return value
     } catch (error) {
+      if (error.code === 'ENOENT' && retries) return read(path, retries - 1)
       throw new Error(path + ': ' + error.message)
     } finally {
-      closeSync(fd)
+      if (fd !== undefined) closeSync(fd)
     }
   }
 

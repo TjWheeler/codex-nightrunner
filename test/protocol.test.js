@@ -21,10 +21,10 @@ const server = `
         event('item/completed', { item: { type: 'agentMessage', text: String(reminders) } })
         event('item/completed', { threadId: 'child', item: { type: 'agentMessage', text: 'wrong' } })
         event('turn/completed', { turn: { status: 'completed' } })
-      }, 200)
+      }, process.argv.includes("manual") ? 800 : 200)
     }
     if (method === 'turn/steer' && params.expectedTurnId === 't' && params.threadId === 'main') {
-      reminders++
+      if (!process.argv.includes("manual") || params.input[0].text.includes("Manual handover")) reminders++
       send({ id, result: {} })
     }
   })
@@ -38,4 +38,12 @@ test('resume steers the main turn once at budget and ignores child results', asy
   assert.equal(result.turn.status, 'completed')
   assert.equal(result.answer, '1')
   assert.deepEqual(updates.slice(1), [[900, undefined], [1000, true], [1100, true]])
+})
+
+test('manual handover steers the current turn exactly once below budget', async () => {
+  const run = { threadId: 'main', budget: 5000, session: 1, maxSessions: 3, task: 'test' }
+  const result = await runTurn(run, AbortSignal.timeout(5000), () => {},
+    [process.execPath, '-e', server, 'manual'], () => true)
+  assert.equal(result.answer, '1')
+  assert.equal(run.acceptedSession, 1)
 })
