@@ -51,6 +51,29 @@ codex plugin marketplace remove nightrunner
 
 </details>
 
+## Update Nightrunner
+
+Run the commands in the environment where you installed the plugin. For
+WSL, use a shell inside your Linux distribution.
+
+**GitHub installation** — Refresh the marketplace and reinstall the latest
+version from it.
+
+```sh
+codex plugin marketplace upgrade nightrunner
+codex plugin add nightrunner@nightrunner
+```
+
+**Portable installation** — Replace the extracted package with the new
+build at the same path, then run this command.
+
+```sh
+codex plugin add nightrunner@nightrunner
+```
+
+Run `codex plugin list` to verify the installed version, then open a fresh
+Codex session to load the updated tools.
+
 ## Tools
 
 Codex calls these tools directly. Each takes the absolute project path as
